@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>2D-проекция 3D • Ноль: Центр Верха</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;font-family:sans-serif}
+body{display:flex;height:100vh;background:#121417;color:#e1e4e8;overflow:hidden}
+#ui{width:305px;background:#1b1f24;border-right:1px solid #30363d;padding:9px;display:flex;flex-direction:column;gap:5px;overflow-y:auto}
+h2{font-size:12px;color:#58a6ff;text-transform:uppercase}
+.box{background:#22272e;border:1px solid #373e47;border-radius:4px;padding:6px}
+.box h3{font-size:11px;color:#adbac7;margin-bottom:4px;border-bottom:1px solid #30363d;padding-bottom:2px}
+.r{display:flex;justify-content:space-between;align-items:center;margin-bottom:3px;font-size:11px}
+input[type=number],input[type=text],select{width:95px;background:#121417;border:1px solid #444c56;color:#fff;padding:2px 4px;border-radius:3px;font-size:11px}
+button{width:100%;padding:5px;border:none;border-radius:3px;cursor:pointer;font-weight:bold;font-size:11px;margin-top:2px}
+.g{background:#238636;color:#fff}.b{background:#1f6feb;color:#fff}.o{background:#d29922;color:#000}.d{background:#da3633;color:#fff}.s{background:#373e47;color:#fff}
+#dbl{max-height:80px;overflow-y:auto;background:#121417;border:1px solid #30363d;padding:3px;margin-top:3px;font-size:11px}
+.di{display:flex;justify-content:space-between;padding:2px;border-bottom:1px solid #21262d}
+.di span{cursor:pointer;color:#58a6ff;flex:1}
+#view{flex:1;position:relative;background:#0d1117}
+canvas{width:100%;height:100%;display:block;cursor:grab}
+#hint{position:absolute;left:10px;bottom:8px;font-size:11px;color:#6e7681;pointer-events:none}
+</style>
+</head>
+<body>
+<div id="ui">
+  <h2>2D-проекция 3D • Ноль: Центр Верха</h2>
+  <div class="box">
+    <h3>1. Пространство шара</h3>
+    <div class="r"><span>Диаметр шара:</span><input type="number" step="0.001" id="bd" value="160" onchange="upd()"></div>
+    <div class="r"><label><input type="checkbox" id="gh" checked> Шар</label><label><input type="checkbox" id="sec"> Разрез</label></div>
+  </div>
+  <div class="box">
+    <h3>2. Наружная форма (От Z=0 вниз)</h3>
+    <div class="r"><span>Тип:</span><select id="sh" onchange="tog()"><option value="box">Куб / Прямоуг.</option><option value="cyl">Блин / Тор</option></select></div>
+    <div id="bi"><div class="r"><span>Длина X:</span><input type="number" step="0.001" id="bx" value="100"></div><div class="r"><span>Ширина Y:</span><input type="number" step="0.001" id="by" value="100"></div></div>
+    <div id="ci" style="display:none"><div class="r"><span>Диаметр Ø:</span><input type="number" step="0.001" id="cd" value="100"></div></div>
+    <div class="r"><span>Высота Z:</span><input type="number" step="0.001" id="hz" value="50"></div>
+    <button class="g" onclick="st.m=sh.value;st.bx=+bx.value;st.by=+by.value;st.cd=+cd.value;st.hz=+hz.value;upd()">Применить форму</button>
+  </div>
+  <div class="box">
+    <h3>3. Выборка сверху (От Z=0 вниз)</h3>
+    <div class="r"><span>Выборка X:</span><input type="number" step="0.001" id="px" value="95"></div>
+    <div class="r"><span>Выборка Y:</span><input type="number" step="0.001" id="py" value="95"></div>
+    <div class="r"><span>Глубина Z:</span><input type="number" step="0.001" id="pz" value="45"></div>
+    <button class="b" onclick="st.px=+px.value;st.py=+py.value;st.pz=+pz.value;upd()">Выбрать полость (0=нет)</button>
+  </div>
+  <div class="box">
+    <h3>4. Отверстие по оси (От Z=0 вниз)</h3>
+    <div class="r"><span>Инструмент:</span><select id="dt"><option value="0">Нет</option><option value="1">Развёртка</option><option value="2">Конус 118°</option></select></div>
+    <div class="r"><span>Диаметр Ø:</span><input type="number" step="0.001" id="dd" value="30"></div>
+    <div class="r"><span>Глубина Z:</span><input type="number" step="0.001" id="dz" value="50"></div>
+    <button class="b" onclick="st.dt=+dt.value;st.dd=+dd.value;st.dz=+dz.value;upd()">Сделать отверстие</button>
+  </div>
+  <div class="box">
+    <h3>5. База деталей и 3D-файл (.stl)</h3>
+    <div class="r"><input type="text" id="pn" placeholder="Имя детали..." style="width:165px"><button class="g" style="width:105px;margin:0" onclick="addDB()">+ В базу</button></div>
+    <div id="dbl"></div>
+    <button class="o" onclick="expSTL()">⬇ Скачать 3D-модель (.stl)</button>
+    <div style="display:flex;gap:4px;margin-top:2px">
+      <button class="s" onclick="sp=!sp;this.textContent=sp?'⏸ Стоп':'▶ Вращать'">▶ Вращать</button>
+      <button class="d" onclick="toSphere()">В шар</button>
+    </div>
+  </div>
+</div>
+<div id="view"><canvas id="c"></canvas><div id="hint">Колесо — масштаб • Перетаскивание — вращение</div></div>
+
+<script>
+const CK='c_cur',DK='c_db';
+let st={bd:160,m:'box',bx:100,by:100,cd:100,hz:50,px:95,py:95,pz:45,dt:0,dd:30,dz:50},db=[],sp=false;
+let yaw=0.6,pitch=0.45,zoom=1,panX=0,panY=0,drag=false,lx=0,ly=0,lastT=0;
+
+function tog(){let b=sh.value==='box';bi.style.display=b?'block':'none';ci.style.display=b?'none':'block';}
+function sync(){bd.value=st.bd;sh.value=st.m==='cyl'?'cyl':'box';tog();bx.value=st.bx;by.value=st.by;cd.value=st.cd;hz.value=st.hz;px.value=st.px;py.value=st.py;pz.value=st.pz;dt.value=st.dt;dd.value=st.dd;dz.value=st.dz;}
+function upd(){st.bd=Math.max(1,+bd.value||160);localStorage.setItem(CK,JSON.stringify(st));}
+function init(){try{let s=JSON.parse(localStorage.getItem(CK));if(s)st=s;let d=JSON.parse(localStorage.getItem(DK));if(d)db=d;}catch(e){}sync();rDB();}
+function addDB(){let n=pn.value.trim()||(st.m==='cyl'?`Тор D${st.cd}x${st.hz}`:`Короб ${st.bx}x${st.by}x${st.hz}`);db.unshift({n,d:JSON.parse(JSON.stringify(st))});localStorage.setItem(DK,JSON.stringify(db));pn.value='';rDB();}
+function lDB(i){st=JSON.parse(JSON.stringify(db[i].d));sync();upd();}
+function dDB(i){db.splice(i,1);localStorage.setItem(DK,JSON.stringify(db));rDB();}
+function rDB(){dbl.innerHTML=db.length?db.map((x,i)=>`<div class="di"><span onclick="lDB(${i})">${x.n}</span><b style="color:#f85149;cursor:pointer" onclick="dDB(${i})">✕</b></div>`).join(''):'Пусто';}
+
+/* ---------- ВОЗВРАТ В ШАР ---------- */
+function toSphere(){
+  st.m='none';          // нет наружной формы
+  st.px=0;st.py=0;st.pz=0;  // нет выборки
+  st.dt=0;st.dd=0;st.dz=0;  // нет отверстия
+  sync();
+  upd();
+  cacheKey='';
+}
+
+/* ---------- ЭКСПОРТ STL ---------- */
+function expSTL(){
+  let t=[],f=n=>n.toFixed(4);
+  const T=(a,b,c)=>{let ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2],vx=c[0]-a[0],vy=c[1]-a[1],vz=c[2]-a[2],nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx,l=Math.hypot(nx,ny,nz)||1;t.push(`facet normal ${f(nx/l)} ${f(ny/l)} ${f(nz/l)}\nouter loop\nvertex ${f(a[0])} ${f(a[1])} ${f(a[2])}\nvertex ${f(b[0])} ${f(b[1])} ${f(b[2])}\nvertex ${f(c[0])} ${f(c[1])} ${f(c[2])}\nendloop\nendfacet`);};
+  const Q=(a,b,c,d)=>{T(a,b,c);T(a,c,d);};
+  let H=st.hz,hh=st.dt>0&&st.dd>0&&st.dz>0,hp=st.px>0&&st.py>0&&st.pz>0;
+
+  // Если форма не задана (m='none') — только шар, STL пустой (шар не экспортируем как форму)
+  if(st.m==='none'){ alert('Деталь — только шар. Экспорт STL недоступен для чистой сферы.'); return; }
+
+  if(st.m==='box'&&!hh){
+    let x=st.bx/2,y=st.by/2;
+    Q([-x,-y,-H],[x,-y,-H],[x,y,-H],[-x,y,-H]);Q([-x,-y,0],[-x,-y,-H],[x,-y,-H],[x,-y,0]);Q([x,-y,0],[x,-y,-H],[x,y,-H],[x,y,0]);Q([x,y,0],[x,y,-H],[-x,y,-H],[-x,y,0]);Q([-x,y,0],[-x,y,-H],[-x,-y,-H],[-x,-y,0]);
+    if(hp&&st.px<st.bx&&st.py<st.by&&st.pz<H){
+      let px=st.px/2,py=st.py/2,pz=st.pz;
+      Q([-x,-y,0],[x,-y,0],[px,-py,0],[-px,-py,0]);Q([x,-y,0],[x,y,0],[px,py,0],[px,-py,0]);Q([x,y,0],[-x,y,0],[-px,py,0],[px,py,0]);Q([-x,y,0],[-x,-y,0],[-px,-py,0],[-px,py,0]);
+      Q([-px,-py,0],[px,-py,0],[px,-py,-pz],[-px,-py,-pz]);Q([px,-py,0],[px,py,0],[px,py,-pz],[px,-py,-pz]);Q([px,py,0],[-px,py,0],[-px,py,-pz],[px,py,-pz]);Q([-px,py,0],[-px,-py,0],[-px,-py,-pz],[-px,py,-pz]);Q([-px,-py,-pz],[px,-py,-pz],[px,py,-pz],[-px,py,-pz]);
+    }else Q([-x,-y,0],[x,-y,0],[x,y,0],[-x,y,0]);
+  }else{
+    let N=96,R=st.cd/2,r=hh?st.dd/2:0,dz=Math.min(H,st.dz),ch=st.dt===2?r/1.664:0,cz=Math.max(0,dz-ch);
+    for(let i=0;i<N;i++){
+      let a1=i*6.283185/N,a2=(i+1)*6.283185/N,c1=Math.cos(a1),s1=Math.sin(a1),c2=Math.cos(a2),s2=Math.sin(a2);
+      Q([R*c1,R*s1,0],[R*c1,R*s1,-H],[R*c2,R*s2,-H],[R*c2,R*s2,0]);
+      if(hh&&r<R){
+        Q([r*c1,r*s1,0],[R*c1,R*s1,0],[R*c2,R*s2,0],[r*c2,r*s2,0]);Q([r*c1,r*s1,0],[r*c2,r*s2,0],[r*c2,r*s2,-cz],[r*c1,r*s1,-cz]);
+        if(dz>=H)Q([R*c1,R*s1,-H],[r*c1,r*s1,-H],[r*c2,r*s2,-H],[R*c2,R*s2,-H]);
+        else{Q([R*c1,R*s1,-H],[0,0,-H],[0,0,-H],[R*c2,R*s2,-H]);if(ch>0)T([r*c1,r*s1,-cz],[r*c2,r*s2,-cz],[0,0,-dz]);else T([r*c1,r*s1,-dz],[r*c2,r*s2,-dz],[0,0,-dz]);}
+      }else{T([0,0,0],[R*c1,R*s1,0],[R*c2,R*s2,0]);T([0,0,-H],[R*c2,R*s2,-H],[R*c1,R*s1,-H]);}
+    }
+  }
+  let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([`solid d\n${t.join('\n')}\nendsolid d`]));a.download='detail.stl';a.click();
+}
+
+/* ---------- ПОСТРОЕНИЕ ТРЕУГОЛЬНИКОВ 3D ---------- */
+function buildMesh(){
+  const tris=[];
+  const addTri=(a,b,c)=>tris.push({a,b,c});
+  const addQuad=(a,b,c,d)=>{addTri(a,b,c);addTri(a,c,d);};
+
+  // Если форма не задана — меш пустой (рисуется только шар)
+  if(st.m==='none')return tris;
+
+  const H=st.hz;
+  const hh=st.dt>0&&st.dd>0&&st.dz>0;
+  const hp=st.px>0&&st.py>0&&st.pz>0;
+
+  if(st.m==='box'&&!hh){
+    let x=st.bx/2,y=st.by/2;
+    addQuad([-x,-y,-H],[x,-y,-H],[x,y,-H],[-x,y,-H]);
+    addQuad([-x,-y,0],[-x,-y,-H],[x,-y,-H],[x,-y,0]);
+    addQuad([x,-y,0],[x,-y,-H],[x,y,-H],[x,y,0]);
+    addQuad([x,y,0],[x,y,-H],[-x,y,-H],[-x,y,0]);
+    addQuad([-x,y,0],[-x,y,-H],[-x,-y,-H],[-x,-y,0]);
+    if(hp&&st.px<st.bx&&st.py<st.by&&st.pz<H){
+      let px=st.px/2,py=st.py/2,pz=st.pz;
+      addQuad([-x,-y,0],[x,-y,0],[px,-py,0],[-px,-py,0]);
+      addQuad([x,-y,0],[x,y,0],[px,py,0],[px,-py,0]);
+      addQuad([x,y,0],[-x,y,0],[-px,py,0],[px,py,0]);
+      addQuad([-x,y,0],[-x,-y,0],[-px,-py,0],[-px,py,0]);
+      addQuad([-px,-py,0],[px,-py,0],[px,-py,-pz],[-px,-py,-pz]);
+      addQuad([px,-py,0],[px,py,0],[px,py,-pz],[px,-py,-pz]);
+      addQuad([px,py,0],[-px,py,0],[-px,py,-pz],[px,py,-pz]);
+      addQuad([-px,py,0],[-px,-py,0],[-px,-py,-pz],[-px,py,-pz]);
+      addQuad([-px,-py,-pz],[px,-py,-pz],[px,py,-pz],[-px,py,-pz]);
+    }else addQuad([-x,-y,0],[x,-y,0],[x,y,0],[-x,y,0]);
+  }else{
+    let N=96,R=st.cd/2,r=hh?st.dd/2:0,dz=Math.min(H,st.dz),ch=st.dt===2?r/1.664:0,cz=Math.max(0,dz-ch);
+    for(let i=0;i<N;i++){
+      let a1=i*6.283185/N,a2=(i+1)*6.283185/N,c1=Math.cos(a1),s1=Math.sin(a1),c2=Math.cos(a2),s2=Math.sin(a2);
+      addQuad([R*c1,R*s1,0],[R*c1,R*s1,-H],[R*c2,R*s2,-H],[R*c2,R*s2,0]);
+      if(hh&&r<R){
+        addQuad([r*c1,r*s1,0],[R*c1,R*s1,0],[R*c2,R*s2,0],[r*c2,r*s2,0]);
+        addQuad([r*c1,r*s1,0],[r*c2,r*s2,0],[r*c2,r*s2,-cz],[r*c1,r*s1,-cz]);
+        if(dz>=H)addQuad([R*c1,R*s1,-H],[r*c1,r*s1,-H],[r*c2,r*s2,-H],[R*c2,R*s2,-H]);
+        else{
+          addQuad([R*c1,R*s1,-H],[0,0,-H],[0,0,-H],[R*c2,R*s2,-H]);
+          if(ch>0)addTri([r*c1,r*s1,-cz],[r*c2,r*s2,-cz],[0,0,-dz]);
+          else addTri([r*c1,r*s1,-dz],[r*c2,r*s2,-dz],[0,0,-dz]);
+        }
+      }else{
+        addTri([0,0,0],[R*c1,R*s1,0],[R*c2,R*s2,0]);
+        addTri([0,0,-H],[R*c2,R*s2,-H],[R*c1,R*s1,-H]);
+      }
+    }
+  }
+  return tris;
+}
+
+/* ---------- 2D-РЕНДЕР ПРОЕКЦИИ ---------- */
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+
+function resize(){
+  const r=cv.getBoundingClientRect();
+  const dpr=window.devicePixelRatio||1;
+  cv.width=Math.round(r.width*dpr);cv.height=Math.round(r.height*dpr);
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+}
+window.addEventListener('resize',resize);
+
+function rotPoint(p){
+  let [x,y,z]=p;
+  let cy=Math.cos(yaw),sy=Math.sin(yaw);
+  let x1=x*cy-y*sy, y1=x*sy+y*cy, z1=z;
+  let cp=Math.cos(pitch),sp=Math.sin(pitch);
+  let y2=y1*cp-z1*sp, z2=y1*sp+z1*cp;
+  return [x1,y2,z2];
+}
+
+function project(p){
+  const r=cv.getBoundingClientRect();
+  const [x,y,z]=rotPoint(p);
+  return {
+    x: r.width/2 + (x+panX)*zoom,
+    y: r.height/2 + (y+panY)*zoom,
+    z: z
+  };
+}
+
+let cachedMesh=null,cacheKey='';
+function getMesh(){
+  const key=JSON.stringify(st);
+  if(key!==cacheKey){cachedMesh=buildMesh();cacheKey=key;}
+  return cachedMesh;
+}
+
+function draw(){
+  const r=cv.getBoundingClientRect();
+  ctx.clearRect(0,0,r.width,r.height);
+  ctx.fillStyle='#0d1117';ctx.fillRect(0,0,r.width,r.height);
+
+  drawGrid(r);
+
+  const tris=getMesh();
+  const proj=tris.map(t=>{
+    const a=project(t.a),b=project(t.b),c=project(t.c);
+    return {a,b,c,depth:(a.z+b.z+c.z)/3};
+  });
+  proj.sort((p,q)=>p.depth-q.depth);
+
+  for(const t of proj){
+    const n=faceNormal(t.a,t.b,t.c);
+    const light=Math.max(0, n.x*0.5+n.y*0.6+n.z*0.6);
+    const shade=0.25+light*0.75;
+    const col=`rgb(${Math.round(120*shade)},${Math.round(140*shade)},${Math.round(170*shade)})`;
+    ctx.beginPath();
+    ctx.moveTo(t.a.x,t.a.y);
+    ctx.lineTo(t.b.x,t.b.y);
+    ctx.lineTo(t.c.x,t.c.y);
+    ctx.closePath();
+    ctx.fillStyle=col;ctx.fill();
+    ctx.strokeStyle='rgba(0,0,0,.15)';ctx.lineWidth=0.5;ctx.stroke();
+  }
+
+  if(gh.checked)drawSphereWire();
+  drawAxes(r);
+}
+
+function faceNormal(a,b,c){
+  const ux=b.x-a.x,uy=b.y-a.y,uz=b.z-a.z;
+  const vx=c.x-a.x,vy=c.y-a.y,vz=c.z-a.z;
+  let nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;
+  const l=Math.hypot(nx,ny,nz)||1;
+  return {x:nx/l,y:ny/l,z:nz/l};
+}
+
+function drawGrid(r){
+  let step=10;
+  while(step*zoom<18)step*=2;
+  while(step*zoom>90)step/=2;
+  const half=Math.max(st.bd,st.bx,st.cd,100)/2+40;
+  ctx.strokeStyle='rgba(255,255,255,.05)';ctx.lineWidth=1;
+  ctx.beginPath();
+  for(let x=-half;x<=half;x+=step){
+    const a=project([x,-half,0]),b=project([x,half,0]);
+    ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);
+  }
+  for(let y=-half;y<=half;y+=step){
+    const a=project([-half,y,0]),b=project([half,y,0]);
+    ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);
+  }
+  ctx.stroke();
+}
+
+function drawSphereWire(){
+  const R=st.bd/2, cx=0, cy=0, cz=-st.hz/2;
+  const seg=48;
+  ctx.strokeStyle='rgba(88,166,255,.35)';ctx.lineWidth=1;
+  for(let k=0;k<3;k++){
+    ctx.beginPath();
+    for(let i=0;i<=seg;i++){
+      const t=i/seg*Math.PI*2;
+      let p;
+      if(k===0)p=[cx+R*Math.cos(t),cy+R*Math.sin(t),cz];
+      else if(k===1)p=[cx+R*Math.cos(t),cy,cz+R*Math.sin(t)];
+      else p=[cx,cy+R*Math.cos(t),cz+R*Math.sin(t)];
+      const q=project(p);
+      if(i===0)ctx.moveTo(q.x,q.y);else ctx.lineTo(q.x,q.y);
+    }
+    ctx.stroke();
+  }
+}
+
+function drawAxes(r){
+  const o=project([0,0,0]);
+  const ax=project([60,0,0]),ay=project([0,60,0]),az=project([0,0,-60]);
+  ctx.lineWidth=1.5;
+  ctx.strokeStyle='#f85149';ctx.beginPath();ctx.moveTo(o.x,o.y);ctx.lineTo(ax.x,ax.y);ctx.stroke();
+  ctx.strokeStyle='#3fb950';ctx.beginPath();ctx.moveTo(o.x,o.y);ctx.lineTo(ay.x,ay.y);ctx.stroke();
+  ctx.strokeStyle='#58a6ff';ctx.beginPath();ctx.moveTo(o.x,o.y);ctx.lineTo(az.x,az.y);ctx.stroke();
+}
+
+function loop(t){
+  const dt=(t-lastT)/1000||0;lastT=t;
+  if(sp&&!drag)yaw+=dt*0.6;
+  draw();
+  requestAnimationFrame(loop);
+}
+
+cv.addEventListener('mousedown',e=>{drag=true;lx=e.clientX;ly=e.clientY;cv.style.cursor='grabbing';});
+window.addEventListener('mouseup',()=>{drag=false;cv.style.cursor='grab';});
+window.addEventListener('mousemove',e=>{
+  if(!drag)return;
+  yaw+=(e.clientX-lx)*0.008;
+  pitch=Math.max(-1.5,Math.min(1.5,pitch+(e.clientY-ly)*0.008));
+  lx=e.clientX;ly=e.clientY;
+});
+cv.addEventListener('wheel',e=>{
+  e.preventDefault();
+  zoom*=e.deltaY<0?1.1:0.9;
+  zoom=Math.max(0.2,Math.min(20,zoom));
+},{passive:false});
+
+function fitView(){
+  const span=Math.max(st.bd,st.bx,st.cd,st.hz*2,100)+40;
+  const r=cv.getBoundingClientRect();
+  zoom=Math.min(r.width,r.height)/span*0.85;
+  panX=0;panY=0;
+}
+
+resize();
+init();
+fitView();
+requestAnimationFrame(loop);
+
+['sh','bx','by','cd','hz','px','py','pz','dt','dd','dz'].forEach(id=>{
+  const el=document.getElementById(id);
+  if(el)el.addEventListener('change',()=>{if(id==='sh')tog();cacheKey='';});
+});
+</script>
+</body>
+</html>
